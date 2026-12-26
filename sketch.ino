@@ -1,212 +1,148 @@
 
 #include <Wire.h>
-#include <DHT.h>
-#include <LiquidCrystal_I2C.h>
+#include <Servo.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 
-// Pin Configuration
-#define PIR_PIN 2
-#define DHT_PIN 3
-#define LIGHT_PIN 4
-#define FAN_PIN 5
-#define LIGHT_BUTTON 6
-#define FAN_BUTTON 7
-#define BUZZER_PIN 8
+#define TRIG 6
+#define ECHO 7
+#define SERVO_PIN 9
+#define RED_LED 3
+#define GREEN_LED 4
+#define BUTTON_PIN 2
 
-#define DHT_TYPE DHT22
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
 
-// Objects
-DHT dht(DHT_PIN, DHT_TYPE);
-LiquidCrystal_I2C lcd(0x27, 16, 2);
+Adafruit_SSD1306 display(
+  SCREEN_WIDTH,
+  SCREEN_HEIGHT,
+  &Wire,
+  -1
+);
 
-// Settings
-const float FAN_TEMPERATURE = 30.0;
-const float ALERT_TEMPERATURE = 40.0;
+Servo gate;
 
-// Manual control states
-bool manualLight = false;
-bool manualFan = false;
+const int DETECT_DISTANCE = 15;
 
-// Button debounce variables
-int lightLastReading = HIGH;
-int lightStableState = HIGH;
-unsigned long lightDebounceTime = 0;
+int getDistance() {
 
-int fanLastReading = HIGH;
-int fanStableState = HIGH;
-unsigned long fanDebounceTime = 0;
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
 
-const unsigned long debounceDelay = 50;
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
 
-// Sensor values
-float temperature = 25.0;
-float humidity = 50.0;
+  digitalWrite(TRIG, LOW);
 
-unsigned long lastDHTRead = 0;
-unsigned long lastLCDUpdate = 0;
+  long duration = pulseIn(ECHO, HIGH, 30000);
 
-// Button press detection
-bool buttonPressed(
-  int pin,
-  int &lastReading,
-  int &stableState,
-  unsigned long &debounceTime
-) {
-  int reading = digitalRead(pin);
-  bool event = false;
-
-  if (reading != lastReading) {
-    debounceTime = millis();
-    lastReading = reading;
+  if (duration == 0) {
+    return 400;
   }
 
-  if (millis() - debounceTime > debounceDelay) {
-    if (reading != stableState) {
-      stableState = reading;
+  int distance = duration * 0.034 / 2;
 
-      if (stableState == LOW) {
-        event = true;
-      }
-    }
-  }
-
-  return event;
+  return distance;
 }
 
-// Setup
 void setup() {
 
   Serial.begin(9600);
 
-  pinMode(PIR_PIN, INPUT);
-  pinMode(LIGHT_PIN, OUTPUT);
-  pinMode(FAN_PIN, OUTPUT);
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
 
-  pinMode(LIGHT_BUTTON, INPUT_PULLUP);
-  pinMode(FAN_BUTTON, INPUT_PULLUP);
+  pinMode(RED_LED, OUTPUT);
+  pinMode(GREEN_LED, OUTPUT);
 
-  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
 
-  dht.begin();
+  gate.attach(SERVO_PIN);
+  gate.write(0);
 
-  lcd.init();
-  lcd.backlight();
+  if (!display.begin(
+        SSD1306_SWITCHCAPVCC,
+        0x3C
+      )) {
+    while (true);
+  }
 
-  lcd.setCursor(0, 0);
-  lcd.print("SMART HOME");
-  lcd.setCursor(0, 1);
-  lcd.print("SYSTEM STARTING");
-
-  delay(1500);
-
-  lcd.clear();
+  display.clearDisplay();
+  display.setTextColor(WHITE);
+  display.display();
 }
 
-// Main Loop
 void loop() {
 
-  // Manual Light Button
-  if (buttonPressed(
-        LIGHT_BUTTON,
-        lightLastReading,
-        lightStableState,
-        lightDebounceTime
-      )) {
+  int distance = getDistance();
 
-    manualLight = !manualLight;
-  }
+  bool carDetected =
+    distance <= DETECT_DISTANCE;
 
-  // Manual Fan Button
-  if (buttonPressed(
-        FAN_BUTTON,
-        fanLastReading,
-        fanStableState,
-        fanDebounceTime
-      )) {
+  bool manualButton =
+    digitalRead(BUTTON_PIN) == LOW;
 
-    manualFan = !manualFan;
-  }
+  bool gateOpen =
+    carDetected || manualButton;
 
-  // Read DHT22 every 2 seconds
-  if (millis() - lastDHTRead >= 2000) {
+  if (gateOpen) {
 
-    lastDHTRead = millis();
+    gate.write(90);
 
-    float newTemperature = dht.readTemperature();
-    float newHumidity = dht.readHumidity();
+    digitalWrite(RED_LED, HIGH);
+    digitalWrite(GREEN_LED, LOW);
 
-    if (!isnan(newTemperature)) {
-      temperature = newTemperature;
-    }
-
-    if (!isnan(newHumidity)) {
-      humidity = newHumidity;
-    }
-  }
-
-  // Read PIR Sensor
-  bool motionDetected = digitalRead(PIR_PIN) == HIGH;
-
-  // Automatic + Manual Control
-  bool lightStatus =
-    motionDetected || manualLight;
-
-  bool fanStatus =
-    (temperature >= FAN_TEMPERATURE) || manualFan;
-
-  // Control Light
-  digitalWrite(
-    LIGHT_PIN,
-    lightStatus ? HIGH : LOW
-  );
-
-  // Control Fan Indicator
-  digitalWrite(
-    FAN_PIN,
-    fanStatus ? HIGH : LOW
-  );
-
-  // Temperature Alert
-  if (temperature >= ALERT_TEMPERATURE) {
-    tone(BUZZER_PIN, 1000);
   } else {
-    noTone(BUZZER_PIN);
+
+    gate.write(0);
+
+    digitalWrite(RED_LED, LOW);
+    digitalWrite(GREEN_LED, HIGH);
   }
 
-  // Update LCD every 500 milliseconds
-  if (millis() - lastLCDUpdate >= 500) {
+  display.clearDisplay();
 
-    lastLCDUpdate = millis();
+  display.setTextColor(WHITE);
 
-    lcd.setCursor(0, 0);
-    lcd.print("                ");
+  display.setTextSize(1);
+  display.setCursor(20, 5);
+  display.println("SMART PARKING");
 
-    lcd.setCursor(0, 0);
-    lcd.print("T:");
-    lcd.print(temperature, 1);
-    lcd.print("C H:");
-    lcd.print(humidity, 0);
-    lcd.print("%");
+  display.drawLine(
+    0, 18, 128, 18, WHITE
+  );
 
-    lcd.setCursor(0, 1);
-    lcd.print("                ");
+  display.setCursor(5, 25);
+  display.print("Distance: ");
+  display.print(distance);
+  display.println(" cm");
 
-    lcd.setCursor(0, 1);
-    lcd.print("L:");
-    lcd.print(lightStatus ? "ON " : "OFF");
+  display.setCursor(5, 38);
 
-    lcd.print(" F:");
-    lcd.print(fanStatus ? "ON" : "OFF");
-
-    // Serial Monitor
-    Serial.print("Temperature: ");
-    Serial.print(temperature);
-    Serial.print(" C | Humidity: ");
-    Serial.print(humidity);
-    Serial.print("% | Motion: ");
-    Serial.print(motionDetected ? "YES" : "NO");
-    Serial.print(" | Light: ");
-    Serial.print(lightStatus ? "ON" : "OFF");
-    Serial.print(" | Fan: ");
-    Serial.println(fanStatus ? "ON" : "OFF");
+  if (carDetected) {
+    display.println("AUTO: CAR DETECTED");
+  } else {
+    display.println("AUTO: NO CAR");
   }
+
+  display.setCursor(5, 50);
+
+  if (gateOpen) {
+    display.println("GATE: OPEN");
+  } else {
+    display.println("GATE: CLOSED");
+  }
+
+  display.display();
+
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.print(" cm | Gate: ");
+
+  Serial.println(
+    gateOpen ? "OPEN" : "CLOSED"
+  );
+
+  delay(100);
 }
