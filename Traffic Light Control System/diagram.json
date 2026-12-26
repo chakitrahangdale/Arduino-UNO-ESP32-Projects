@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "author": "Chakit Rahangdale",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-arduino-mega",
+      "id": "mega",
+      "top": -49.6,
+      "left": -213.8,
+      "rotate": 90,
+      "attrs": {}
+    },
+    { "type": "wokwi-led", "id": "red", "top": -80.4, "left": 301.4, "attrs": { "color": "red" } },
+    { "type": "wokwi-led", "id": "yellow", "top": 0, "left": 300, "attrs": { "color": "yellow" } },
+    {
+      "type": "wokwi-led",
+      "id": "green",
+      "top": 63.6,
+      "left": 301.4,
+      "attrs": { "color": "green" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": -82.45,
+      "left": 220.8,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": -5.65,
+      "left": 230.4,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r3",
+      "top": 51.95,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    }
+  ],
+  "connections": [
+    [ "mega:13", "r1:1", "red", [] ],
+    [ "r1:2", "red:A", "red", [ "v-11.25", "h58", "v57.6" ] ],
+    [ "red:C", "mega:GND.1", "black", [ "h-199.8", "v48.6" ] ],
+    [ "mega:12", "r2:1", "red", [] ],
+    [ "r2:2", "yellow:A", "red", [ "h46.8", "v42" ] ],
+    [ "yellow:C", "mega:GND.1", "black", [ "h-199.8", "v-51.4" ] ],
+    [ "mega:11", "r3:1", "red", [] ],
+    [ "r3:2", "green:A", "red", [ "h77.2", "v36.35" ] ],
+    [ "green:C", "mega:GND.1", "black", [ "h-228.6", "v-151.4" ] ]
+  ],
+  "dependencies": {}
+}
